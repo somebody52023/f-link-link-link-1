@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>전용 멀티 링크 런처 (즉시 실행 버전)</title>
+    <style>
+        /* 기본 초기화 및 폰트 설정 */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg-main: #0a0a0f;
+            --card-bg: rgba(18, 18, 30, 0.92);
+            --card-border: rgba(255, 255, 255, 0.09);
+            --text-primary: #f4f4f5;
+            --text-secondary: #a1a1aa;
+            --accent-violet: #8b5cf6;
+            --accent-pink: #ec4899;
+            --accent-gradient: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+            --success-bg: rgba(16, 185, 129, 0.14);
+            --success-border: rgba(16, 185, 129, 0.4);
+            --success-text: #34d399;
+            --danger-bg: rgba(239, 68, 68, 0.14);
+            --danger-border: rgba(239, 68, 68, 0.4);
+            --danger-text: #f87171;
+            --warn-bg: rgba(245, 158, 11, 0.12);
+            --warn-border: rgba(245, 158, 11, 0.35);
+            --warn-text: #fbbf24;
+        }
+
+        body {
+            font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow-x: hidden;
+            position: relative;
+            line-height: 1.6;
+        }
+
+        /* 배경 글로우 오브 */
+        .bg-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(110px);
+            opacity: 0.24;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .bg-orb-1 {
+            width: 420px;
+            height: 420px;
+            background: #8b5cf6;
+            top: -100px;
+            left: -100px;
+        }
+
+        .bg-orb-2 {
+            width: 380px;
+            height: 380px;
+            background: #ec4899;
+            bottom: -100px;
+            right: -80px;
+        }
+
+        /* 컨페티 캔버스 */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        /* Step 2 우측 상단 주소창 가리키는 가상 포인터 & 화살표 (팝업에서 확인 누른 뒤 표시) */
+        .address-bar-pointer {
+            display: none;
+            position: fixed;
+            top: 14px;
+            right: 138px;
+            z-index: 100;
+            pointer-events: none;
+            flex-direction: column;
+            align-items: center;
+            animation: floatToAddressBar 1.1s infinite alternate ease-in-out;
+        }
+
+        @keyframes floatToAddressBar {
+            0% {
+                transform: translate(0, 8px) scale(1);
+            }
+            100% {
+                transform: translate(4px, -6px) scale(1.06);
+            }
+        }
+
+        .pointer-arrow-head {
+            width: 0;
+            height: 0;
+            border-left: 16px solid transparent;
+            border-right: 16px solid transparent;
+            border-bottom: 24px solid #ef4444;
+            filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.85));
+        }
+
+        .pointer-cursor-svg {
+            margin-top: -6px;
+            filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.7));
+            animation: clickTap 1.1s infinite ease-in-out;
+        }
+
+        @keyframes clickTap {
+            0%, 60%, 100% { transform: scale(1); }
+            80% { transform: scale(0.86); }
+        }
+
+        .pointer-label-pill {
+            margin-top: 6px;
+            background: linear-gradient(135deg, #ef4444 0%, #ec4899 100%);
+            color: #ffffff;
+            font-size: 0.84rem;
+            font-weight: 800;
+            padding: 8px 16px;
+            border-radius: 999px;
+            border: 2px solid rgba(255, 255, 255, 0.85);
+            box-shadow: 0 10px 28px rgba(239, 68, 68, 0.65);
+            white-space: nowrap;
+            text-align: center;
+        }
+
+        /* Step 2 전용: 나가라는 모션그래픽 팝업 모달 */
+        .exit-modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 5, 10, 0.82);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            z-index: 200;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            animation: fadeIn 0.25s ease;
+        }
+
+        .exit-modal-card {
+            width: 100%;
+            max-width: 440px;
+            background: #141422;
+            border: 1px solid rgba(236, 72, 153, 0.45);
+            border-radius: 24px;
+            padding: 32px 26px;
+            text-align: center;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85), 0 0 35px rgba(236, 72, 153, 0.25);
+        }
+
+        /* 탭 나가기(닫기) 모션그래픽 그래픽 박스 */
+        .tab-exit-stage {
+            position: relative;
+            width: 100%;
+            height: 112px;
+            background: #0c0c14;
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 16px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .mock-tab-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 14px;
+            background: #232336;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            padding: 10px 18px;
+            border-radius: 12px;
+            color: #f4f4f5;
+            font-size: 0.9rem;
+            font-weight: 700;
+            animation: tabCloseMotion 2.4s infinite ease-in-out;
+        }
+
+        .mock-tab-close-x {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #ef4444;
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.78rem;
+            font-weight: 900;
+            animation: xPulseMotion 2.4s infinite ease-in-out;
+        }
+
+        .exit-ghost-cursor {
+            position: absolute;
+            right: 98px;
+            bottom: 18px;
+            animation: cursorExitMotion 2.4s infinite ease-in-out;
+        }
+
+        @keyframes tabCloseMotion {
+            0%, 45% {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+            65%, 85% {
+                opacity: 0.15;
+                transform: scale(0.84) translateY(-10px);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        @keyframes xPulseMotion {
+            0%, 25% {
+                transform: scale(1);
+                box-shadow: none;
+            }
+            40%, 55% {
+                transform: scale(1.28);
+                box-shadow: 0 0 14px rgba(239, 68, 68, 0.9);
+            }
+            70%, 100% {
+                transform: scale(1);
+                box-shadow: none;
+            }
+        }
+
+        @keyframes cursorExitMotion {
+            0% {
+                transform: translate(24px, 18px) scale(1);
+            }
+            35% {
+                transform: translate(0, 0) scale(1);
+            }
+            45% {
+                transform: translate(0, 0) scale(0.84);
+            }
+            55%, 100% {
+                transform: translate(0, 0) scale(1);
+            }
+        }
+
+        .exit-modal-title {
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 10px;
+            word-break: keep-all;
+        }
+
+        .exit-modal-desc {
+            font-size: 0.95rem;
+            color: var(--text-secondary);
+            margin-bottom: 22px;
+            line-height: 1.6;
+            word-break: keep-all;
+        }
+
+        /* 메인 카드 컨테이너 */
+        .launcher-card {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            max-width: 680px;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 24px;
+            padding: 36px 32px;
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.78);
+        }
+
+        /* 상단 진행 단계 인디케이터 */
+        .step-pills {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 28px;
+            flex-wrap: wrap;
+        }
+
+        .step-pill {
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-secondary);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            transition: all 0.25s ease;
+        }
+
+        .step-pill.active {
+            background: var(--accent-gradient);
+            color: #ffffff;
+            border-color: transparent;
+            box-shadow: 0 4px 15px rgba(236, 72, 153, 0.35);
+        }
+
+        .step-pill.completed {
+            background: rgba(16, 185, 129, 0.16);
+            color: var(--success-text);
+            border-color: rgba(16, 185, 129, 0.35);
+        }
+
+        /* 각 스텝 섹션 공통 레이아웃 */
+        .step-section {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .welcome-badge {
+            display: inline-block;
+            padding: 5px 14px;
+            border-radius: 999px;
+            background: rgba(139, 92, 246, 0.16);
+            border: 1px solid rgba(139, 92, 246, 0.4);
+            color: #c4b5fd;
+            font-size: 0.78rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            margin-bottom: 14px;
+        }
+
+        h1 {
+            font-size: 1.9rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            margin-bottom: 12px;
+            background: linear-gradient(to right, #ffffff, #e4e4e7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            word-break: keep-all;
+        }
+
+        .subtext {
+            color: var(--text-secondary);
+            font-size: 1.02rem;
+            max-width: 540px;
+            margin-bottom: 24px;
+            word-break: keep-all;
+        }
+
+        /* 안내 콜아웃 박스 */
+        .callout-box {
+            width: 100%;
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            color: #93c5fd;
+            padding: 14px 18px;
+            border-radius: 14px;
+            font-size: 0.92rem;
+            font-weight: 600;
+            margin-bottom: 28px;
+            word-break: keep-all;
+        }
+
+        /* 버튼 스타일 */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 15px 30px;
+            border-radius: 14px;
+            font-size: 1.05rem;
+            font-weight: 700;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            user-select: none;
+            position: relative;
+            z-index: 20;
+        }
+
+        .btn-primary {
+            background: var(--accent-gradient);
+            color: #ffffff;
+            box-shadow: 0 10px 25px -5px rgba(139, 92, 246, 0.45);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 30px -5px rgba(236, 72, 153, 0.55);
+        }
+
+        .btn-primary:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .btn-primary:disabled {
+            background: rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.38);
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.08);
+            color: #f4f4f5;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.14);
+            transform: translateY(-1px);
+        }
+
+        /* Step 2 가이드 영역 */
+        .guide-container {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            margin-top: 20px;
+            gap: 20px;
+        }
+
+        .guide-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            width: 100%;
+        }
+
+        @media (max-width: 640px) {
+            .guide-grid {
+                grid-template-columns: 1fr;
+            }
+            .launcher-card {
+                padding: 26px 20px;
+            }
+            h1 {
+                font-size: 1.55rem;
+            }
+            .address-bar-pointer {
+                right: 24px;
+            }
+        }
+
+        .guide-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 16px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .guide-card-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: #e4e4e7;
+            margin-bottom: 14px;
+        }
+
+        /* 좌측 카드: 실제 크롬 주소창 우측 재현 */
+        .chrome-bar-preview {
+            width: 100%;
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 16px 12px 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .chrome-top-strip {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 10px;
+            background: #dfe3f7;
+        }
+
+        .chrome-omnibox-pill {
+            margin-top: 8px;
+            background: #e8eaf6;
+            border-radius: 999px;
+            padding: 8px 16px;
+            display: inline-flex;
+            align-items: center;
+            gap: 18px;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .blocked-icon-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+        }
+
+        .pulse-ring {
+            position: absolute;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 2.5px solid #ef4444;
+            animation: pulseRing 1.5s infinite ease-out;
+        }
+
+        @keyframes pulseRing {
+            0% { transform: scale(0.8); opacity: 1; }
+            100% { transform: scale(1.45); opacity: 0; }
+        }
+
+        .click-badge {
+            margin-top: 10px;
+            margin-right: 46px;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 800;
+            padding: 4px 10px;
+            border-radius: 999px;
+            box-shadow: 0 4px 10px rgba(239, 68, 68, 0.4);
+            animation: bouncePointer 1s infinite alternate ease-in-out;
+        }
+
+        @keyframes bouncePointer {
+            from { transform: translateY(0); }
+            to { transform: translateY(-4px); }
+        }
+
+        /* 우측 카드: 항상 허용 설정 루프 모션 그래픽 */
+        .motion-box {
+            width: 100%;
+            background: #18181b;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 14px;
+            text-align: left;
+            position: relative;
+            font-size: 0.8rem;
+        }
+
+        .motion-header {
+            font-weight: 700;
+            color: #f4f4f5;
+            margin-bottom: 10px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .motion-radio {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 9px;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            color: #a1a1aa;
+            transition: all 0.3s ease;
+        }
+
+        .motion-radio.allow-option {
+            animation: highlightAllow 3.6s infinite;
+        }
+
+        .radio-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 2px solid #71717a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .motion-radio.allow-option .radio-dot::after {
+            content: "";
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #60a5fa;
+            animation: dotFill 3.6s infinite;
+        }
+
+        .motion-done-row {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 8px;
+        }
+
+        .motion-done-btn {
+            background: #3b82f6;
+            color: #ffffff;
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 5px 12px;
+            border-radius: 6px;
+            animation: pulseDone 3.6s infinite;
+        }
+
+        @keyframes highlightAllow {
+            0%, 15% { background: transparent; color: #a1a1aa; }
+            30%, 85% { background: rgba(59, 130, 246, 0.2); color: #ffffff; }
+            100% { background: transparent; color: #a1a1aa; }
+        }
+
+        @keyframes dotFill {
+            0%, 20% { transform: scale(0); }
+            35%, 85% { transform: scale(1); }
+            100% { transform: scale(0); }
+        }
+
+        @keyframes pulseDone {
+            0%, 55% { transform: scale(1); box-shadow: none; }
+            70%, 85% { transform: scale(1.08); box-shadow: 0 0 12px rgba(59, 130, 246, 0.7); }
+            100% { transform: scale(1); box-shadow: none; }
+        }
+
+        .guide-caption {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 10px;
+            word-break: keep-all;
+        }
+
+        /* Step 3 검증 결과 배너 */
+        .verify-banner {
+            display: none;
+            width: 100%;
+            padding: 16px 18px;
+            border-radius: 14px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            margin-top: 10px;
+            margin-bottom: 18px;
+            word-break: keep-all;
+        }
+
+        .verify-banner.success {
+            background: var(--success-bg);
+            border: 1px solid var(--success-border);
+            color: var(--success-text);
+        }
+
+        .verify-banner.error {
+            background: var(--danger-bg);
+            border: 1px solid var(--danger-border);
+            color: var(--danger-text);
+        }
+
+        /* Step 5 단일 대형 시작 버튼 */
+        .mega-launch-wrap {
+            display: none;
+            padding: 36px 0 24px;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .btn-mega {
+            padding: 24px 54px;
+            font-size: 1.45rem;
+            font-weight: 900;
+            border-radius: 20px;
+            background: var(--accent-gradient);
+            color: #ffffff;
+            box-shadow: 0 0 40px rgba(236, 72, 153, 0.55), 0 15px 35px rgba(139, 92, 246, 0.5);
+            animation: megaGlow 2.2s infinite alternate ease-in-out;
+        }
+
+        @keyframes megaGlow {
+            from {
+                box-shadow: 0 0 25px rgba(139, 92, 246, 0.45), 0 12px 28px rgba(236, 72, 153, 0.4);
+                transform: scale(1);
+            }
+            to {
+                box-shadow: 0 0 48px rgba(236, 72, 153, 0.75), 0 18px 40px rgba(139, 92, 246, 0.65);
+                transform: scale(1.03);
+            }
+        }
+
+        .mega-sub-label {
+            margin-top: 14px;
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        /* Step 5 서프라이즈 완료 화면 */
+        .surprise-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            animation: popIn 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.92); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .surprise-badge {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(236, 72, 153, 0.16);
+            border: 1px solid rgba(236, 72, 153, 0.4);
+            color: #f472b6;
+            font-size: 0.8rem;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            margin-bottom: 16px;
+        }
+
+        .surprise-headline {
+            font-size: 2.15rem;
+            font-weight: 900;
+            margin-bottom: 8px;
+            background: linear-gradient(135deg, #ffffff 0%, #f9a8d4 50%, #c084fc 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            word-break: keep-all;
+        }
+
+        .surprise-subheadline {
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #f472b6;
+            margin-bottom: 14px;
+            word-break: keep-all;
+        }
+
+        .celebration-card {
+            width: 100%;
+            background: rgba(139, 92, 246, 0.1);
+            border: 1px solid rgba(139, 92, 246, 0.28);
+            border-radius: 16px;
+            padding: 16px 20px;
+            color: #f4f4f5;
+            font-size: 1.05rem;
+            font-weight: 700;
+            margin-bottom: 18px;
+            word-break: keep-all;
+        }
+
+        .persistent-warning {
+            width: 100%;
+            background: var(--warn-bg);
+            border: 1px solid var(--warn-border);
+            color: var(--warn-text);
+            border-radius: 16px;
+            padding: 16px 20px;
+            font-size: 0.9rem;
+            line-height: 1.55;
+            margin-bottom: 22px;
+            text-align: left;
+            word-break: keep-all;
+        }
+
+        .persistent-warning strong {
+            color: #fde68a;
+        }
+    </style>
+</head>
+<body>
+    <!-- 배경 장식 오브 -->
+    <div class="bg-orb bg-orb-1"></div>
+    <div class="bg-orb bg-orb-2"></div>
+
+    <!-- 축하 컨페티 캔버스 -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Step 2 전용: 나가라는 모션그래픽 팝업창 + 3초 후 누를 수 있는 확인 버튼 -->
+    <div id="step2-exit-modal" class="exit-modal-overlay">
+        <div class="exit-modal-card">
+            <div class="tab-exit-stage" aria-hidden="true">
+                <div class="mock-tab-pill">
+                    <span>새로 열린 테스트 탭</span>
+                    <span class="mock-tab-close-x">✕</span>
+                </div>
+                <svg class="exit-ghost-cursor" width="32" height="32" viewBox="0 0 36 36" fill="none">
+                    <path d="M9 4L28 19.5L18.5 21.5L23.5 31L19.5 33L14.5 23.5L9 29V4Z" fill="#ffffff" stroke="#111827" stroke-width="2.5" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <div class="exit-modal-title">옆에 새 탭이 열리면 꼭 닫고 나가주세요!</div>
+            <p class="exit-modal-desc">
+                아래 확인 버튼을 누르면 테스트 창이 옆에 열립니다.<br>
+                새로 뜬 테스트 창(탭)은 닫은 뒤 주소창 설정을 진행해 주세요.
+            </p>
+            <button type="button" id="btn-exit-modal-confirm" class="btn btn-primary" disabled onclick="confirmExitModalAndOpenTest()">
+                3초 후 누를 수 있습니다... (3s)
+            </button>
+        </div>
+    </div>
+
+    <!-- Step 2 전용: 실제 브라우저 주소창 팝업 차단 버튼 가리키는 가상 마우스 포인터 -->
+    <div id="address-bar-pointer" class="address-bar-pointer" aria-hidden="true">
+        <div class="pointer-arrow-head"></div>
+        <svg class="pointer-cursor-svg" width="38" height="38" viewBox="0 0 36 36" fill="none">
+            <path d="M9 4L28 19.5L18.5 21.5L23.5 31L19.5 33L14.5 23.5L9 29V4Z" fill="#ffffff" stroke="#111827" stroke-width="2.5" stroke-linejoin="round"/>
+        </svg>
+        <div class="pointer-label-pill">
+            👆 위 주소창 오른쪽 끝 [팝업 차단] 아이콘 클릭!
+        </div>
+    </div>
+
+    <!-- 메인 카드 -->
+    <main class="launcher-card">
+        <!-- 상단 진행 단계 인디케이터 -->
+        <nav class="step-pills" aria-label="진행 단계">
+            <span class="step-pill completed" id="pill-1">Step 1</span>
+            <span class="step-pill completed" id="pill-2">Step 2</span>
+            <span class="step-pill completed" id="pill-3">Step 3</span>
+            <span class="step-pill completed" id="pill-4">Step 4</span>
+            <span class="step-pill active" id="pill-5">Step 5</span>
+        </nav>
+
+        <!-- Step 1: 환영 화면 -->
+        <section id="step-1" class="step-section" style="display: none;">
+            <span class="welcome-badge">WELCOME</span>
+            <h1>환영합니다!</h1>
+            <p class="subtext">맞춤형 멀티 링크 런처에 오신 것을 환영합니다.</p>
+            <div class="callout-box">
+                💻 PC 환경에서만 실행 가능합니다 (모바일 브라우저 불가)
+            </div>
+            <button type="button" id="btn-step1-next" class="btn btn-primary" onclick="goToStep(5)">시작하기</button>
+        </section>
+
+        <!-- Step 2: 팝업 차단 해제 설정 & 모션 가이드 -->
+        <section id="step-2" class="step-section" style="display: none;">
+            <h1>1단계: 팝업 차단 해제 설정</h1>
+            <p class="subtext">
+                여러 창을 한 번에 열기 위해 브라우저 설정을 변경하겠습니다. 아래 버튼을 누르면 테스트 창이 호출되며, 주소창 우측에 팝업 차단 아이콘이 나타납니다.
+            </p>
+            <button type="button" id="btn-step2-test" class="btn btn-secondary" onclick="triggerStep2Test()">⚙️ 설정 계속하기</button>
+
+            <div id="step2-next-wrap" style="display: none; margin-top: 4px;">
+                <button type="button" id="btn-step2-next" class="btn btn-primary" disabled onclick="goToStep(3)">
+                    20초 후 다음 버튼 활성화... (20s)
+                </button>
+            </div>
+
+            <div class="guide-container">
+                <div class="guide-grid">
+                    <!-- 좌측 카드: 실제 크롬 주소창 아이콘 위치 -->
+                    <div class="guide-card">
+                        <div class="guide-card-title">실제 주소창 아이콘 위치</div>
+                        <div class="chrome-bar-preview">
+                            <div class="chrome-top-strip"></div>
+                            <div class="chrome-omnibox-pill">
+                                <!-- 팝업 차단 아이콘 + 빨간 펄스 링 -->
+                                <div class="blocked-icon-wrapper">
+                                    <div class="pulse-ring"></div>
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                        <path d="M3 5.27L4.28 4L20 19.72L18.73 21L16.73 19H4C2.9 19 2 18.1 2 17V7C2 6.32 2.34 5.72 2.86 5.36L3 5.27ZM4 9V17H14.73L6.73 9H4ZM20 5H8.83L10.83 7H20V15.17L21.82 17C21.93 16.7 22 16.36 22 16V7C22 5.9 21.1 5 20 5Z" fill="#3c4043"/>
+                                    </svg>
+                                </div>
+                                <!-- 북마크 별표 아이콘 -->
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <path d="M12 17.27L18.18 21L16.54 13.97L22 9.24L14.81 8.63L12 2L9.19 8.63L2 9.24L7.46 13.97L5.82 21L12 17.27Z" stroke="#3c4043" stroke-width="2" stroke-linejoin="round"/>
+                                </svg>
+                            </div>
+                            <div class="click-badge">▲ 여기 클릭!</div>
+                        </div>
+                        <p class="guide-caption">주소창 오른쪽 끝(별표 왼쪽)의 팝업 차단 아이콘을 클릭하세요.</p>
+                    </div>
+
+                    <!-- 우측 카드: 항상 허용 설정 모션 그래픽 -->
+                    <div class="guide-card">
+                        <div class="guide-card-title">항상 허용 설정 방법</div>
+                        <div class="motion-box">
+                            <div class="motion-header">
+                                <span>팝업이 차단됨</span>
+                                <span style="color:#71717a;">✕</span>
+                            </div>
+                            <div class="motion-radio allow-option">
+                                <span class="radio-dot"></span>
+                                <span>팝업 및 리디렉션을 항상 허용</span>
+                            </div>
+                            <div class="motion-radio">
+                                <span class="radio-dot"></span>
+                                <span>팝업 계속 차단</span>
+                            </div>
+                            <div class="motion-done-row">
+                                <span class="motion-done-btn">완료</span>
+                            </div>
+                        </div>
+                        <p class="guide-caption">'항상 허용'을 선택한 뒤 파란색 [완료] 버튼을 눌러주세요.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 3: 팝업 해제 필수 검증 관문 (3개 테스트 창) -->
+        <section id="step-3" class="step-section" style="display: none;">
+            <h1>2단계: 팝업 허용 여부 확인</h1>
+            <p class="subtext">
+                팝업 차단이 정상적으로 해제되었는지 확인합니다. 아래 버튼을 눌러 테스트 페이지 3개가 모두 열리는지 확인해 주세요.
+            </p>
+            <button type="button" id="btn-step3-test" class="btn btn-secondary" onclick="triggerStep3Verify()">
+                🧪 테스트 창 열기 (테스트 페이지 3개)
+            </button>
+
+            <div id="step3-banner" class="verify-banner"></div>
+
+            <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
+                <button type="button" id="btn-step3-back" class="btn btn-secondary" style="display: none;" onclick="returnToStep2()">
+                    ← 2단계 설정으로 돌아가기
+                </button>
+                <button type="button" id="btn-step3-next" class="btn btn-primary" style="display: none;" onclick="goToStep(4)">
+                    다음 단계로 넘어가기 →
+                </button>
+            </div>
+        </section>
+
+        <!-- Step 4: 진짜 버튼 안내 (스포일러 없음) -->
+        <section id="step-4" class="step-section" style="display: none;">
+            <h1>3단계: 진짜 버튼 안내</h1>
+            <p class="subtext">
+                모든 확인이 완료되었습니다. 다음 화면에 나타나는 진짜 버튼을 눌러 시작해 주세요!
+            </p>
+            <button type="button" id="btn-step4-next" class="btn btn-primary" onclick="goToStep(5)">
+                진짜 버튼 보러 가기 →
+            </button>
+        </section>
+
+        <!-- Step 5: 페이지 진입 즉시 실행 & 서프라이즈 완료 화면 -->
+        <section id="step-5" class="step-section" style="display: flex;">
+            <!-- 실행 전: 단일 버튼 화면 -->
+            <div id="step5-ready" class="mega-launch-wrap" style="display: none;">
+                <button type="button" id="btn-step5-start" class="btn btn-mega" onclick="triggerFinalLaunch()">
+                    🚀 시작하기
+                </button>
+                <span class="mega-sub-label">클릭하여 웹사이트 실행</span>
+            </div>
+
+            <!-- 실행 후: 서프라이즈 반전 축하 화면 -->
+            <div id="step5-done" class="surprise-wrap" style="display: flex;">
+                <span class="surprise-badge">🎉 SURPRISE!</span>
+                <div class="surprise-headline">사실 훼이크야 😆</div>
+                <div class="surprise-subheadline">리마인(REMINE)이 된 걸 축하해! 🎉</div>
+                <div class="celebration-card">
+                    원이 · 리브 · 미나미 · 메이 · 제나, 리센느(RESCENE) 입덕을 환영합니다! 💖
+                </div>
+
+                <div class="persistent-warning">
+                    <strong>⚠️ 혹시 4개 링크가 2초 간격으로 계속 안 열리나요?</strong><br>
+                    💻 PC 환경에서만 실행 가능하며, 주소창 오른쪽 끝 팝업 차단 아이콘에서 '항상 허용'을 선택한 뒤 아래 버튼을 눌러주세요.
+                </div>
+
+                <button type="button" id="btn-step5-retry" class="btn btn-primary" onclick="retryFinalLaunch()">
+                    <span id="retry-btn-text">🔄 4개 링크 2초 간격 무한 실행 다시 시작</span>
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // 테스트 페이지 URL
+        var TEST_PAGE_URL = 'https://sites.google.com/view/close-the-tab/full-page-embed';
+
+        // 한 라운드당 순서대로 열릴 4개 URL
+        var TARGET_URLS = [
+            'https://www.youtube.com/watch?v=pey3E47eSc8',
+            'https://www.youtube.com/watch?v=9XttLI0oH0I',
+            'https://www.youtube.com/watch?v=ZbO9PBdFRdc',
+            'https://www.youtube.com/watch?v=qZlu2j2SiBA'
+        ];
+
+        var step2TimerId = null;
+        var exitModalTimerId = null;
+        var infiniteLaunchIntervalId = null;
+        var launchRoundCount = 0;
+
+        // 예약된 반복 실행 타이머 정리
+        function clearScheduledLaunches() {
+            if (infiniteLaunchIntervalId) {
+                clearInterval(infiniteLaunchIntervalId);
+                infiniteLaunchIntervalId = null;
+            }
+            launchRoundCount = 0;
+        }
+
+        // Step 2 UI 및 타이머 초기화
+        function resetStep2State() {
+            if (step2TimerId) {
+                clearInterval(step2TimerId);
+                step2TimerId = null;
+            }
+            if (exitModalTimerId) {
+                clearInterval(exitModalTimerId);
+                exitModalTimerId = null;
+            }
+            var testBtn = document.getElementById('btn-step2-test');
+            var nextWrap = document.getElementById('step2-next-wrap');
+            var nextBtn = document.getElementById('btn-step2-next');
+            var exitModal = document.getElementById('step2-exit-modal');
+            var exitConfirmBtn = document.getElementById('btn-exit-modal-confirm');
+            var pointer = document.getElementById('address-bar-pointer');
+
+            if (testBtn) {
+                testBtn.style.display = 'inline-flex';
+            }
+            if (nextWrap) {
+                nextWrap.style.display = 'none';
+            }
+            if (nextBtn) {
+                nextBtn.disabled = true;
+                nextBtn.textContent = '20초 후 다음 버튼 활성화... (20s)';
+            }
+            if (exitModal) {
+                exitModal.style.display = 'none';
+            }
+            if (exitConfirmBtn) {
+                exitConfirmBtn.disabled = true;
+                exitConfirmBtn.textContent = '3초 후 누를 수 있습니다... (3s)';
+            }
+            if (pointer) {
+                pointer.style.display = 'none';
+            }
+        }
+
+        // Step 3 UI 및 결과 배너 초기화
+        function resetStep3State() {
+            var testBtn = document.getElementById('btn-step3-test');
+            var banner = document.getElementById('step3-banner');
+            var backBtn = document.getElementById('btn-step3-back');
+            var nextBtn = document.getElementById('btn-step3-next');
+
+            if (testBtn) {
+                testBtn.style.display = 'inline-flex';
+            }
+            if (banner) {
+                banner.style.display = 'none';
+                banner.classList.remove('success', 'error');
+                banner.textContent = '';
+            }
+            if (backBtn) {
+                backBtn.style.display = 'none';
+            }
+            if (nextBtn) {
+                nextBtn.style.display = 'none';
+            }
+        }
+
+        // 전역 단계 전환 함수 (인라인 display 제어)
+        window.goToStep = function (stepNum) {
+            var pointer = document.getElementById('address-bar-pointer');
+            if (pointer) {
+                pointer.style.display = 'none';
+            }
+
+            if (stepNum === 2) {
+                resetStep2State();
+            } else if (stepNum === 3) {
+                resetStep3State();
+            }
+
+            for (var i = 1; i <= 5; i++) {
+                var section = document.getElementById('step-' + i);
+                var pill = document.getElementById('pill-' + i);
+
+                if (section) {
+                    section.style.display = (i === stepNum) ? 'flex' : 'none';
+                }
+
+                if (pill) {
+                    pill.classList.remove('active', 'completed');
+                    if (i < stepNum) {
+                        pill.classList.add('completed');
+                    } else if (i === stepNum) {
+                        pill.classList.add('active');
+                    }
+                }
+            }
+        };
+
+        // Step 2: [설정 계속하기] 클릭 -> 아직 테스트 창은 띄우지 않고, 나가라는 모션그래픽 팝업창(3초 타이머 버튼)만 표시
+        window.triggerStep2Test = function () {
+            var btnTest = document.getElementById('btn-step2-test');
+            var exitModal = document.getElementById('step2-exit-modal');
+            var exitConfirmBtn = document.getElementById('btn-exit-modal-confirm');
+            var pointer = document.getElementById('address-bar-pointer');
+
+            if (btnTest) {
+                btnTest.style.display = 'none';
+            }
+            if (pointer) {
+                pointer.style.display = 'none';
+            }
+
+            // 나가라는 모션그래픽 팝업창 표시 + 3초 후 누를 수 있는 버튼 활성화
+            if (exitModal) {
+                exitModal.style.display = 'flex';
+            }
+            if (exitModalTimerId) {
+                clearInterval(exitModalTimerId);
+            }
+            var modalRemaining = 3;
+            if (exitConfirmBtn) {
+                exitConfirmBtn.disabled = true;
+                exitConfirmBtn.textContent = '3초 후 누를 수 있습니다... (3s)';
+
+                exitModalTimerId = setInterval(function () {
+                    modalRemaining -= 1;
+                    if (modalRemaining > 0) {
+                        exitConfirmBtn.textContent = modalRemaining + '초 후 누를 수 있습니다... (' + modalRemaining + 's)';
+                    } else {
+                        clearInterval(exitModalTimerId);
+                        exitModalTimerId = null;
+                        exitConfirmBtn.disabled = false;
+                        exitConfirmBtn.textContent = '확인';
+                    }
+                }, 1000);
+            }
+        };
+
+        // 모션그래픽 팝업창의 [확인] 버튼을 눌러야 테스트 창 3개 오픈 + 주소창 가상 커서 표시 + 20초 대기 시작
+        window.confirmExitModalAndOpenTest = function () {
+            var exitModal = document.getElementById('step2-exit-modal');
+            var pointer = document.getElementById('address-bar-pointer');
+            var nextWrap = document.getElementById('step2-next-wrap');
+            var btnNext = document.getElementById('btn-step2-next');
+
+            if (exitModal) {
+                exitModal.style.display = 'none';
+            }
+
+            // 팝업에서 확인을 눌렀을 때 테스트 창 3개 호출
+            var batchTs = Date.now();
+            for (var i = 0; i < 3; i++) {
+                try {
+                    window.open(TEST_PAGE_URL, 'popup_setup_' + batchTs + '_' + i);
+                } catch (e) {}
+            }
+
+            // 주소창 팝업 차단 아이콘을 가리키는 가상 커서 표시
+            if (pointer) {
+                pointer.style.display = 'flex';
+            }
+
+            // Step 2 20초 대기 타이머 시작
+            if (step2TimerId) {
+                clearInterval(step2TimerId);
+            }
+
+            var remaining = 20;
+            if (nextWrap) {
+                nextWrap.style.display = 'block';
+            }
+            if (btnNext) {
+                btnNext.disabled = true;
+                btnNext.textContent = '20초 후 다음 버튼 활성화... (20s)';
+
+                step2TimerId = setInterval(function () {
+                    remaining -= 1;
+                    if (remaining > 0) {
+                        btnNext.textContent = remaining + '초 후 다음 버튼 활성화... (' + remaining + 's)';
+                    } else {
+                        clearInterval(step2TimerId);
+                        step2TimerId = null;
+                        btnNext.disabled = false;
+                        btnNext.textContent = '설정 완료! 다음으로 넘어가기 →';
+                    }
+                }, 1000);
+            }
+        };
+
+        // Step 3: 테스트 페이지 3개 검증 + 버튼 즉시 숨김
+        window.triggerStep3Verify = function () {
+            var btnTest = document.getElementById('btn-step3-test');
+            var banner = document.getElementById('step3-banner');
+            var btnBack = document.getElementById('btn-step3-back');
+            var btnNext = document.getElementById('btn-step3-next');
+
+            if (btnTest) {
+                btnTest.style.display = 'none';
+            }
+
+            var openedCount = 0;
+            var batchTs = Date.now();
+            for (var i = 0; i < 3; i++) {
+                try {
+                    var win = window.open(TEST_PAGE_URL, 'popup_verify_' + batchTs + '_' + i);
+                    if (win && !win.closed) {
+                        openedCount += 1;
+                    }
+                } catch (e) {}
+            }
+
+            if (banner) {
+                banner.style.display = 'block';
+                banner.classList.remove('success', 'error');
+
+                if (openedCount === 3) {
+                    banner.classList.add('success');
+                    banner.textContent = '✅ 팝업 차단이 정상적으로 해제되었습니다! (3개 창 모두 열림)';
+                    if (btnBack) btnBack.style.display = 'none';
+                    if (btnNext) btnNext.style.display = 'inline-flex';
+                } else {
+                    banner.classList.add('error');
+                    banner.textContent = "⚠️ 아직 팝업이 차단되어 있습니다. 주소창 우측 아이콘에서 '항상 허용'으로 변경해 주세요.";
+                    if (btnBack) btnBack.style.display = 'inline-flex';
+                    if (btnNext) btnNext.style.display = 'none';
+                }
+            }
+        };
+
+        // Step 3에서 Step 2로 복귀 시 상태 초기화
+        window.returnToStep2 = function () {
+            resetStep2State();
+            resetStep3State();
+            window.goToStep(2);
+        };
+
+        // 특정 라운드의 4개 링크 순서대로 일괄 오픈 (고유 창 이름 부여)
+        function openTargetLinksRound(batchId, roundIndex) {
+            for (var idx = 0; idx < TARGET_URLS.length; idx++) {
+                try {
+                    window.open(TARGET_URLS[idx], 'res_tab_' + batchId + '_r' + roundIndex + '_' + idx);
+                } catch (e) {}
+            }
+        }
+
+        // 처음부터 즉시 시작해서 2초 간격으로 무한 반복 실행
+        function startInfiniteLaunch() {
+            clearScheduledLaunches();
+            var batchId = Date.now();
+            var intervalMs = 2000;
+
+            // 1회차 즉시 실행 (0초)
+            openTargetLinksRound(batchId, launchRoundCount);
+            launchRoundCount += 1;
+
+            // 이후 2초 간격 무한 반복 실행
+            infiniteLaunchIntervalId = setInterval(function () {
+                openTargetLinksRound(batchId, launchRoundCount);
+                launchRoundCount += 1;
+            }, intervalMs);
+        }
+
+        // 축하 컨페티 애니메이션
+        function launchConfetti() {
+            var canvas = document.getElementById('confetti-canvas');
+            if (!canvas) return;
+            var ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            var colors = ['#8b5cf6', '#ec4899', '#f472b6', '#38bdf8', '#fbbf24', '#34d399'];
+            var particles = [];
+
+            for (var i = 0; i < 150; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height - canvas.height,
+                    w: Math.random() * 10 + 6,
+                    h: Math.random() * 6 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speedY: Math.random() * 3.5 + 2,
+                    speedX: (Math.random() - 0.5) * 2.5,
+                    rotation: Math.random() * 360,
+                    rotationSpeed: (Math.random() - 0.5) * 8
+                });
+            }
+
+            var frameCount = 0;
+            function animateConfetti() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                for (var i = 0; i < particles.length; i++) {
+                    var p = particles[i];
+                    p.y += p.speedY;
+                    p.x += p.speedX;
+                    p.rotation += p.rotationSpeed;
+
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rotation * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                }
+
+                frameCount++;
+                if (frameCount < 250) {
+                    requestAnimationFrame(animateConfetti);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+
+            animateConfetti();
+        }
+
+        // Step 5: 최초 시작 버튼 실행
+        window.triggerFinalLaunch = function () {
+            startInfiniteLaunch();
+            var readyWrap = document.getElementById('step5-ready');
+            var doneWrap = document.getElementById('step5-done');
+            if (readyWrap) readyWrap.style.display = 'none';
+            if (doneWrap) doneWrap.style.display = 'flex';
+            launchConfetti();
+        };
+
+        // Step 5: 완료 화면 다시 열기 버튼 실행
+        window.retryFinalLaunch = function () {
+            startInfiniteLaunch();
+            launchConfetti();
+            var retryText = document.getElementById('retry-btn-text');
+            if (retryText) {
+                retryText.textContent = '✅ 4개 링크 2초 간격 무한 실행을 시작했습니다!';
+                setTimeout(function () {
+                    retryText.textContent = '🔄 4개 링크 2초 간격 무한 실행 다시 시작';
+                }, 2000);
+            }
+        };
+
+        // 페이지 열자마자 즉시 Step 5 화면 전환 및 2초 간격 무한 실행 시작
+        window.addEventListener('DOMContentLoaded', function () {
+            window.goToStep(5);
+            window.triggerFinalLaunch();
+        });
+    </script>
+</body>
+</html>
